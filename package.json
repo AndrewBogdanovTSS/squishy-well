@@ -25,12 +25,12 @@
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
-    "@types/node": "^26.4.0",
-    "eslint": "^10.9.1",
-    "evidence-layer": "^0.1.0",
-    "tsx": "^4.23.13",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.69.0",
-    "vitest": "^4.1.11"
+    "@types/node": "^26.6.6",
+    "eslint": "^10.14.0",
+    "evidence-layer": "^0.18.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.0.5"
   }
 }

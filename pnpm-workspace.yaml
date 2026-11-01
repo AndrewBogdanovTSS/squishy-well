@@ -8,4 +8,4 @@ allowBuilds:
   vue-demi: true
 
 minimumReleaseAgeExclude:
-  - evidence-layer@0.1.0
+  - evidence-layer@0.18.0
