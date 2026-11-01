@@ -48,8 +48,41 @@ export const feel = {
     /** how fast the rendered piece chases the logical position (per second) */
     followRate: 34,
     squashOnLand: 0.34,
-    squashRecoverMs: 170,
     kickNudge: 0.16,
+  },
+  /**
+   * Every block is a lump of jelly on a spring. See lib/jelly.ts for what each
+   * of the three degrees of freedom does to the shape.
+   */
+  jelly: {
+    /** how fast a block wobbles, Hz. Higher is firmer gummy, lower is custard */
+    firmnessHz: 5.5,
+    /** damping ratio: 0 rings forever, 1 settles without a single overshoot */
+    damping: 0.2,
+    /**
+     * How strongly each block in the stack is pulled towards its neighbours'
+     * shape. This is what turns two hundred cubes into one body: a hard drop
+     * squashes the cells it hit, and the coupling carries it down and across.
+     */
+    coupling: 0.3,
+    /**
+     * How far the top of the falling piece lags a change in its sideways speed,
+     * in cells per cell/s. A single tap changes the speed by about followRate,
+     * so 0.002 x 34 is a lag of ~0.07 cells - visible, not a lean.
+     */
+    shearLag: 0.002,
+    /** tilt a rotation leaves behind, radians */
+    rotateTilt: 0.12,
+    /** sideways slosh a four-line clear gives each block; fewer lines, less */
+    clearSlosh: 0.025,
+    /** squash given to rows that land at the end of a collapse */
+    collapsePlop: 0.14,
+    /** hard limits, so a pile-up of kicks can never fold a block inside out */
+    maxSquash: 0.42,
+    maxShear: 0.28,
+    /** the falling piece's top, whatever its height - DAS into a wall must not fold it */
+    maxPieceShear: 0.12,
+    maxTilt: 0.3,
   },
   camera: {
     fov: 35,

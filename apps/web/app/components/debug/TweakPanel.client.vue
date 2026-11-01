@@ -36,6 +36,15 @@ onMounted(async () => {
   piece.addBinding(liveFeel.piece, 'squashOnLand', { min: 0, max: 0.8, step: 0.01 })
   piece.addBinding(liveFeel.piece, 'kickNudge', { min: 0, max: 0.6, step: 0.01 })
 
+  const jelly = p.addFolder({ title: 'jelly', expanded: true })
+  jelly.addBinding(liveFeel.jelly, 'firmnessHz', { min: 1, max: 14, step: 0.1 })
+  jelly.addBinding(liveFeel.jelly, 'damping', { min: 0.02, max: 1, step: 0.01 })
+  jelly.addBinding(liveFeel.jelly, 'coupling', { min: 0, max: 0.6, step: 0.01 })
+  jelly.addBinding(liveFeel.jelly, 'shearLag', { min: 0, max: 0.01, step: 0.0005 })
+  jelly.addBinding(liveFeel.jelly, 'maxPieceShear', { min: 0, max: 0.4, step: 0.01 })
+  jelly.addBinding(liveFeel.jelly, 'rotateTilt', { min: 0, max: 0.3, step: 0.01 })
+  jelly.addBinding(liveFeel.jelly, 'clearSlosh', { min: 0, max: 0.1, step: 0.005 })
+
   const impact = p.addFolder({ title: 'impact', expanded: true })
   impact.addBinding(liveFeel.impact, 'decay', { min: 1, max: 20, step: 0.1 })
   impact.addBinding(liveFeel.impact, 'shakeTetris', { min: 0, max: 2, step: 0.05 })

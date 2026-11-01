@@ -5,16 +5,18 @@ import {
   cameraPosition,
   mix,
   mx_fractal_noise_float,
+  normalGeometry,
   normalView,
   normalWorld,
   positionGeometry,
-  positionLocal,
   positionViewDirection,
   positionWorld,
+  refract,
   time,
   uniform,
   vec3,
 } from 'three/tsl'
+import { BLOCK_HALF, jellyNodes } from './jelly'
 import { asFloat, asVec3, type FloatNode, type Vec3Node } from './tsl'
 
 /**
@@ -202,12 +204,16 @@ export function tubeMaterial(tube: NeonTube): THREE.MeshStandardNodeMaterial {
  * left to brighten. At the silhouette it reads as light escaping a solid, and
  * the impact flash gets its range back.
  *
+ * `jelly` is the per-instance squash/shear/tilt that lib/jelly.ts turns into
+ * a deformed shape - the callers own the springs, this only draws them.
+ *
  * Each call returns its own instance - the callers dispose what they made.
  */
 export function blockMaterial(
   colorNode: Vec3Node,
   emissive: number,
   seed: FloatNode,
+  jelly: Vec3Node,
 ): THREE.MeshPhysicalNodeMaterial {
   const material = new THREE.MeshPhysicalNodeMaterial({
     metalness: 0,
@@ -216,7 +222,7 @@ export function blockMaterial(
     // 1 - past about 0.7 the absorption starts eating the palette, and hue is
     // the channel the player actually reads the board by.
     transmission: 0.72,
-    ior: 1.42,
+    ior: IOR,
     attenuationDistance: 1.55,
     clearcoat: 1,
     clearcoatRoughness: 0.08,
@@ -224,21 +230,38 @@ export function blockMaterial(
     iridescenceIOR: 1.25,
   })
 
-  // Local space, not world: the falling piece moves every frame, and a
-  // world-space field would make the pattern swim across its own faces. The
-  // seed is what keeps neighbours from being clones - it is per instance and
-  // constant, so a block's insides never change once it exists.
-  const grainAt = asVec3(positionLocal.mul(6.5).add(vec3(seed, seed.mul(1.7), seed.mul(2.3))))
+  const { positionNode, normalNode } = jellyNodes(jelly)
+  material.positionNode = positionNode
+  material.normalNode = normalNode
+
+  // Rest space, not local and not world. positionLocal already carries the
+  // instance translation, so a field in it swims across the falling piece's
+  // faces; and the rest shape is the one coordinate that moves *with* the
+  // jelly, so veins stretch and bulge with the body instead of sliding through
+  // it. The seed is what keeps neighbours from being clones - it is per
+  // instance and constant, so a block's insides never change once it exists.
+  const rest = positionGeometry
+  const grainAt = asVec3(rest.mul(6.5).add(vec3(seed, seed.mul(1.7), seed.mul(2.3))))
   const grain = asFloat(mx_fractal_noise_float(grainAt, 3))
   material.roughnessNode = asFloat(grain.mul(0.1).add(0.2).clamp(0.06, 0.5))
 
-  // Thickness is what absorption is measured through, so varying it over the
-  // volume is what gives the block insides: denser veins that swallow more
-  // light next to clearer patches that let it through. A constant thickness is
-  // why it read as tinted glass rather than as something with stuff in it.
-  const veinAt = asVec3(positionLocal.mul(2.1).add(vec3(seed.mul(3.1), seed.mul(0.9), seed.mul(1.3))))
+  // Thickness is what absorption is measured through, so it should be the
+  // distance the view ray actually travels inside the block. A full renderer
+  // gets that from a back-face depth pass; a cube does not need one - the exit
+  // point of a ray from inside a box is three divisions. Corners and edges come
+  // out thin and bright, a face seen straight on comes out rich, and it
+  // follows the camera's parallax for free. The veins then vary the density
+  // along that path, which is what gives the block insides: denser streaks
+  // that swallow more light next to clearer patches that let it through.
+  const view = asVec3(cameraPosition.sub(positionWorld).normalize())
+  const ray = asVec3(refract(view.negate(), normalGeometry, 1 / IOR))
+  const toFace = asVec3(rest.mul(ray.sign()).negate().add(BLOCK_HALF).div(ray.abs().max(1e-4)))
+  const squashed = asFloat(jelly.x.mul(ray.y.abs()).oneMinus())
+  const path = asFloat(toFace.x.min(toFace.y).min(toFace.z).max(0).mul(squashed))
+
+  const veinAt = asVec3(rest.mul(2.1).add(vec3(seed.mul(3.1), seed.mul(0.9), seed.mul(1.3))))
   const vein = asFloat(mx_fractal_noise_float(veinAt, 4))
-  material.thicknessNode = asFloat(vein.mul(0.55).add(0.85).clamp(0.25, 1.6))
+  material.thicknessNode = asFloat(path.mul(vein.mul(0.45).add(1)).clamp(0.05, 1.8))
 
   material.colorNode = colorNode
   material.attenuationColorNode = colorNode
@@ -247,12 +270,26 @@ export function blockMaterial(
   const rim = asFloat(normalView.dot(positionViewDirection).abs().saturate().oneMinus().pow(2.5))
   const glow = asVec3(colorNode.mul(emissive).mul(rim.mul(0.75).add(0.25)))
 
+  // Thin edges glow when a light is behind them: what survives the path is
+  // Beer-Lambert, exp(-sigma * distance), so the wrap-around light is weighted
+  // to where there is least jelly to cross. Normalised to ~1 at a face-on
+  // path, so the stack as a whole keeps the brightness it was tuned at.
+  const thin = asFloat(path.mul(-THIN_ABSORPTION).exp().mul(THIN_GLOW).add(1 - THIN_GLOW * 0.3))
+
   // Emissive, because that is the one term added after the lighting model has
   // had its say - the physical model has no back-scatter of its own to hook.
-  material.emissiveNode = asVec3(glow.add(scatterFromTubes().mul(colorNode).mul(SCATTER_STRENGTH)))
+  material.emissiveNode = asVec3(
+    glow.add(scatterFromTubes().mul(colorNode).mul(thin).mul(SCATTER_STRENGTH)),
+  )
 
   return material
 }
+
+const IOR = 1.42
+/** sigma of the thin-edge term; at a face-on path of ~0.9, exp(-0.9 * 1.4) ~ 0.3 */
+const THIN_ABSORPTION = 1.4
+/** how much brighter a knife-thin edge glows than a face seen straight on */
+const THIN_GLOW = 1.0
 
 /** how much of the wrap-around light survives to the camera */
 const SCATTER_STRENGTH = 1.05
