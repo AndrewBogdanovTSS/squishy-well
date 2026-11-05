@@ -41,12 +41,18 @@ export default defineNuxtConfig({
       // the 3D build (three/webgpu, TSL, compute shaders) produces some large
       // chunks - default is 2MB, which the WebGPU bundle can clear
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-      // `/` is the only route with a real prerendered document in the build
-      // output - /play and /debug are ssr:false, so there is no /play/index.html
-      // to fall back to. This is the same shell Nuxt already hands those two
-      // routes online; offline, the service worker serves the identical cached
-      // document and the already-precached client router takes it from there.
-      navigateFallback: '/',
+      // Not `/`: that document is server-rendered and records `path: "/"` in
+      // its payload, and Nuxt's router trusts the rendered path over the address
+      // bar during hydration, so every other route got rewritten to the landing
+      // page. /play is prerendered without SSR (see routeRules), and that shell
+      // claims no path, so the router reads the URL - /debug and /settings
+      // included, which get the same shell from the server online.
+      //
+      // Not /200.html either, though it would be the obvious name: this
+      // module's manifest transform strips `.html`, so it gets precached as
+      // `/200`, a URL nothing is guaranteed to serve. `play/index.html` comes
+      // out as `/play`, which is real.
+      navigateFallback: '/play',
     },
     devOptions: {
       // service worker under `nuxt dev` too, not just a production build -
@@ -79,7 +85,9 @@ export default defineNuxtConfig({
   routeRules: {
     // the game is a pure client-side app: WebGPU init is async and there is
     // no navigator.gpu on the server, so SSR would only cause hydration pain
-    '/play': { ssr: false },
+    // prerendered as well so a no-SSR shell exists as a file in the build, for
+    // the service worker to fall back to - see pwa.workbox.navigateFallback
+    '/play': { ssr: false, prerender: true },
     '/debug': { ssr: false },
     // different reason, same conclusion: settings.ts's `load()`/`persist()`
     // are both localStorage-backed and guard themselves out on the server, so
